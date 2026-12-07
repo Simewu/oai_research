@@ -580,6 +580,8 @@ typedef struct NR_UE_harq {
   bool start_tci_timer;
   /// sched_pdsch keeps information on MCS etc used for the initial transmission
   NR_sched_pdsch_t sched_pdsch;
+  // number of SDUs associated with this HARQ process
+  int num_sdus;
 } NR_UE_harq_t;
 
 //! fixme : need to enhace for the multiple TB CQI report
@@ -827,6 +829,7 @@ typedef struct nr_mac_rrc_ul_if_s {
   f1_setup_request_func_t f1_setup_request;
   gnb_du_configuration_update_t gnb_du_configuration_update;
   ue_context_setup_response_func_t ue_context_setup_response;
+  ue_context_setup_failure_func_t ue_context_setup_failure;
   ue_context_modification_response_func_t ue_context_modification_response;
   ue_context_modification_required_func_t ue_context_modification_required;
   ue_context_release_request_func_t ue_context_release_request;
@@ -900,6 +903,7 @@ typedef struct NR_UE_info {
   bool reestablish_rlc;
   /// set when UE is moved to BWP0 for RA, switch back to first_active_bwp after next RRCReconfigurationComplete
   bool pending_bwp_restore;
+  uint32_t pending_nru_status_drbs;
   NR_RA_t *ra;
   // 3GPP mandates that BWPs are enumerated consecutively, but we only send one (dedicated)
   // BWP to the UE (and modify that BWP on reconfiguration); consequently, the BWP ID for a

@@ -219,7 +219,8 @@ typedef void (nr_ue_meas_ind_f)(module_id_t module_id,
                                 uint16_t Nid_cell,
                                 bool csi_meas,
                                 bool is_neighboring_cell,
-                                int rsrp_dBm);
+                                int rsrp_dBm,
+                                int sinr_index);
 
 /*
  * Generic type of an application-defined callback to return various

@@ -14,7 +14,7 @@
 typedef struct {
   uint32_t rrc_ue_id;
   NR_UE_info_t* ue;
-
+  const cell_global_id_t *cell_global_id;
 } cudu_ue_info_pair_t;
 
 typedef struct {

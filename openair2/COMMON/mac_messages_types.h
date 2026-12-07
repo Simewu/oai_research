@@ -136,6 +136,7 @@ typedef struct NRRrcMacSBcchDataInd_s {
 typedef struct NRRrcMacMeasDataInd_s {
   uint8_t gnb_index;
   int rsrp_dBm;
+  int sinr_index;
   uint16_t Nid_cell;
   bool is_csi_meas;
   bool is_neighboring_cell;

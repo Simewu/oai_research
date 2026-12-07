@@ -30,6 +30,7 @@ bool cu_remove_f1_ue_data(uint32_t ue_id);
 void du_init_f1_ue_data(void);
 bool du_add_f1_ue_data(uint32_t ue_id, const f1_ue_data_t *data);
 bool du_exists_f1_ue_data(uint32_t ue_id);
+bool du_try_get_f1_ue_data(uint32_t ue_id, f1_ue_data_t *out);
 f1_ue_data_t du_get_f1_ue_data(uint32_t ue_id);
 bool du_remove_f1_ue_data(uint32_t ue_id);
 

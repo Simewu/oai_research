@@ -2456,7 +2456,8 @@ static struct NR_SSB_MTC__periodicityAndOffset get_SSB_MTC_periodicityAndOffset(
   return po;
 }
 
-NR_MeasurementTimingConfiguration_t *get_new_MeasurementTimingConfiguration(const NR_ServingCellConfigCommon_t *scc)
+NR_MeasurementTimingConfiguration_t *get_new_MeasurementTimingConfiguration(const NR_ServingCellConfigCommon_t *scc,
+                                                                            int smtc_duration)
 {
   NR_MeasurementTimingConfiguration_t *mtc = calloc(1, sizeof(*mtc));
   AssertFatal(mtc != NULL, "out of memory\n");
@@ -2478,7 +2479,15 @@ NR_MeasurementTimingConfiguration_t *get_new_MeasurementTimingConfiguration(cons
   mt->frequencyAndTiming->ssbSubcarrierSpacing = *scc->ssbSubcarrierSpacing;
 
   NR_SSB_MTC_t *ssb_mtc = &mt->frequencyAndTiming->ssb_MeasurementTimingConfiguration;
-  ssb_mtc->duration = NR_SSB_MTC__duration_sf1;
+  const long durations[] = {
+    NR_SSB_MTC__duration_sf1,
+    NR_SSB_MTC__duration_sf2,
+    NR_SSB_MTC__duration_sf3,
+    NR_SSB_MTC__duration_sf4,
+    NR_SSB_MTC__duration_sf5,
+  };
+  AssertFatal(smtc_duration >= 1 && smtc_duration <= 5, "Invalid SMTC duration %d\n", smtc_duration);
+  ssb_mtc->duration = durations[smtc_duration - 1];
   ssb_mtc->periodicityAndOffset = get_SSB_MTC_periodicityAndOffset(*scc->ssb_periodicityServingCell);
 
   return mtc;

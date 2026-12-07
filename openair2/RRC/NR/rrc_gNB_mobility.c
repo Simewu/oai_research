@@ -414,6 +414,13 @@ static void _nr_rrc_trigger_f1_ho(gNB_RRC_INST *rrc,
     return;
   }
 
+  for (int i = 0; i < NR_RRC_TRANSACTION_IDENTIFIER_NUMBER; ++i) {
+    if (ue->xids[i] != RRC_ACTION_NONE) {
+      LOG_W(NR_RRC, "UE %d: transaction %d (action %d) ongoing, deferring F1 handover\n", ue->rrc_ue_id, i, ue->xids[i]);
+      return;
+    }
+  }
+
   byte_array_t hpi = rrc_gNB_generate_HandoverPreparationInformation(rrc, ue);
   if (hpi.len <= 0) {
     free_byte_array(hpi);

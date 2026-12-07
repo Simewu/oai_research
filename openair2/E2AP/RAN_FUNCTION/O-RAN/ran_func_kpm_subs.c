@@ -6,8 +6,11 @@
 #include "openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h"
 
 #include <search.h>
+#include <math.h> // For log10 in fill_RSRQ
+#include <inttypes.h>
 
 #include "openair2/RRC/NR/rrc_gNB_UE_context.h"
+#include "openair2/RRC/NR/rrc_cell_management.h"
 
 e2_node_level_stats_t cp_node_level_stats(const e2_node_level_stats_t *src)
 {
@@ -107,12 +110,12 @@ static meas_record_lst_t fill_L1M_SS_RSRP(const label_info_lst_t label,
     return meas_record;
   }
 
-  if (*label.distBinX > NR_KPM_SS_RSRP_NB_LEVELS - 1) {
-    printf("[E2 AGENT][E2SM-KPM] L1M.SS-RSRP: distBinX %u out of range [0..127], reporting NO_VALUE\n", *label.distBinX);
+  if (*label.distBinX < 1 || *label.distBinX > NR_KPM_SS_RSRP_NB_LEVELS) {
+    printf("[E2 AGENT][E2SM-KPM] L1M.SS-RSRP: distBinX %u out of range [1..128], reporting NO_VALUE\n", *label.distBinX);
     meas_record.value = NO_VALUE_MEAS_VALUE;
     return meas_record;
   }
-  const uint32_t bin = *label.distBinX;
+  const uint32_t bin = *label.distBinX - 1;
 
   const NR_du_stats_t* du_stats = &nr_mac_get_cell_by_idx(RC.nrmac[0], 0)->du_stats;
 
@@ -140,7 +143,7 @@ static meas_record_lst_t fill_L1M_SS_RSRP(const label_info_lst_t label,
 /* MR.NRScSSSINR — 3GPP TS 28.552 - section 5.1.1.32 */
 static meas_record_lst_t fill_MR_NRScSSSINR(const label_info_lst_t label,
                                             __attribute__((unused)) uint32_t gran_period_ms,
-                                            __attribute__((unused)) cudu_ue_info_pair_t ue_info,
+                                            cudu_ue_info_pair_t ue_info,
                                             __attribute__((unused)) const size_t ue_idx,
                                             __attribute__((unused)) e2_node_level_stats_t* node_stats)
 {
@@ -160,8 +163,51 @@ static meas_record_lst_t fill_MR_NRScSSSINR(const label_info_lst_t label,
   }
   const uint32_t bin = *label.distBinX;
 
+  if (ue_info.cell_global_id == NULL) {
+    nr_rrc_cell_container_t *selected_cell = NULL;
+    nr_rrc_cell_container_t *cell = NULL;
+    RB_FOREACH(cell, rrc_cell_tree, &RC.nrrrc[0]->cells) {
+      if (selected_cell != NULL) {
+        meas_record.value = NO_VALUE_MEAS_VALUE;
+        return meas_record;
+      }
+      selected_cell = cell;
+    }
+    if (selected_cell == NULL) {
+      meas_record.value = NO_VALUE_MEAS_VALUE;
+      return meas_record;
+    }
+    meas_record.value = INTEGER_MEAS_VALUE;
+    meas_record.int_val = selected_cell->ss_sinr_dist[bin];
+    return meas_record;
+  }
+  if (ue_info.cell_global_id->type != NR_CGI_RAT_TYPE) {
+    printf("[E2 AGENT][E2SM-KPM] MR.NRScSSSINR requires an NR CGI, reporting NO_VALUE\n");
+    meas_record.value = NO_VALUE_MEAS_VALUE;
+    return meas_record;
+  }
+
+  const nr_cgi_t *nr_cgi = &ue_info.cell_global_id->nr_cgi;
+  nr_rrc_cell_container_t *cell = get_cell_by_cell_id(&RC.nrrrc[0]->cells, nr_cgi->nr_cell_id);
+  if (cell == NULL) {
+    printf("[E2 AGENT][E2SM-KPM] MR.NRScSSSINR: NR Cell ID %" PRIu64 " is not registered, reporting NO_VALUE\n",
+           (uint64_t)nr_cgi->nr_cell_id);
+    meas_record.value = NO_VALUE_MEAS_VALUE;
+    return meas_record;
+  }
+  const plmn_id_t *cell_plmn = &cell->info.plmn;
+  const e2sm_plmn_t *requested_plmn = &nr_cgi->plmn_id;
+  if (cell_plmn->mcc != requested_plmn->mcc || cell_plmn->mnc != requested_plmn->mnc
+      || cell_plmn->mnc_digit_length != requested_plmn->mnc_digit_len) {
+    printf("[E2 AGENT][E2SM-KPM] MR.NRScSSSINR: NR CGI PLMN does not match NR Cell ID %" PRIu64
+           ", reporting NO_VALUE\n",
+           (uint64_t)nr_cgi->nr_cell_id);
+    meas_record.value = NO_VALUE_MEAS_VALUE;
+    return meas_record;
+  }
+
   meas_record.value = INTEGER_MEAS_VALUE;
-  meas_record.int_val = RC.nrrrc[0]->ss_sinr_cell_dist[bin];
+  meas_record.int_val = cell->ss_sinr_dist[bin];
   return meas_record;
 }
 
@@ -195,6 +241,342 @@ static meas_record_lst_t fill_RRC_ConnMean(__attribute__((unused)) const label_i
 }
 
 #if defined (NGRAN_GNB_DU)
+
+// Added metric for research purposes only
+static meas_record_lst_t fill_N_PRB(__attribute__((unused)) const label_info_lst_t label,
+                                    __attribute__((unused)) uint32_t gran_period_ms,
+                                    cudu_ue_info_pair_t ue_info,
+                                    __attribute__((unused)) const size_t ue_idx,
+                                    __attribute__((unused)) e2_node_level_stats_t* node_stats)
+{
+  meas_record_lst_t meas_record = {0};
+
+  meas_record.value = INTEGER_MEAS_VALUE;
+
+  // Get the value of NPRB
+  meas_record.int_val = ue_info.ue->mac_stats.NPRB;
+
+  return meas_record;
+}
+
+// Added metric for research purposes only
+static meas_record_lst_t fill_RSSI(__attribute__((unused)) const label_info_lst_t label,
+                                   __attribute__((unused)) uint32_t gran_period_ms,
+                                   cudu_ue_info_pair_t ue_info,
+                                   __attribute__((unused)) const size_t ue_idx,
+                                   __attribute__((unused)) e2_node_level_stats_t* node_stats)
+{
+  meas_record_lst_t meas_record = {0};
+
+  meas_record.value = REAL_MEAS_VALUE;
+
+  // Retrieve the cumulative RSRP in dBm averaged over the number of measurements
+  double RSRP = ue_info.ue->mac_stats.num_rsrp_meas > 0
+                    ? (double)ue_info.ue->mac_stats.cumul_rsrp / ue_info.ue->mac_stats.num_rsrp_meas
+                    : NAN;
+
+  if (isnan(RSRP)) {
+    meas_record.real_val = NAN;
+    return meas_record;
+  }
+
+  // Retrieve the number of Resource Blocks over which RSSI is measured
+  double N = ue_info.ue->mac_stats.NPRB;
+
+  // Based on https://www.techplayon.com/rssi : RSRP (dBM) = RSSI - 10*log(12*N)
+  double RSSI = RSRP + 10 * log10(12 * N);
+
+  meas_record.real_val = RSSI;
+
+  return meas_record;
+}
+
+// Added metric for research purposes only
+static meas_record_lst_t fill_RSRQ(__attribute__((unused)) const label_info_lst_t label,
+                                   __attribute__((unused)) uint32_t gran_period_ms,
+                                   cudu_ue_info_pair_t ue_info,
+                                   __attribute__((unused)) const size_t ue_idx,
+                                   __attribute__((unused)) e2_node_level_stats_t* node_stats)
+{
+  meas_record_lst_t meas_record = {0};
+
+  meas_record.value = REAL_MEAS_VALUE;
+
+  // Retrieve the cumulative RSRP in dBm averaged over the number of measurements
+  double RSRP = ue_info.ue->mac_stats.num_rsrp_meas > 0
+                    ? (double)ue_info.ue->mac_stats.cumul_rsrp / ue_info.ue->mac_stats.num_rsrp_meas
+                    : 0.0;
+
+  // Retrieve the number of Resource Blocks over which RSSI is measured
+  double N = ue_info.ue->mac_stats.NPRB;
+
+  // Based on https://www.techplayon.com/rssi : RSRP (dBM) = RSSI - 10*log(12*N)
+  double RSSI = RSRP + 10 * log10(12 * N);
+
+  // RSRQ=(N*RSRP)/RSSI
+  double RSRQ = (N * RSRP) / RSSI;
+
+  meas_record.real_val = RSRQ;
+
+  return meas_record;
+}
+
+// Added metric for research purposes only
+static meas_record_lst_t fill_PUSCH_SNR(__attribute__((unused)) const label_info_lst_t label,
+                                        __attribute__((unused)) uint32_t gran_period_ms,
+                                        cudu_ue_info_pair_t ue_info,
+                                        __attribute__((unused)) const size_t ue_idx,
+                                        __attribute__((unused)) e2_node_level_stats_t* node_stats)
+{
+  meas_record_lst_t meas_record = {0};
+
+  meas_record.value = REAL_MEAS_VALUE;
+
+  meas_record.real_val = ue_info.ue->UE_sched_ctrl.pusch_pc.avg_snr; // [dB]
+
+  return meas_record;
+}
+
+// Added metric for research purposes only
+static meas_record_lst_t fill_PUCCH_SNR(__attribute__((unused)) const label_info_lst_t label,
+                                        __attribute__((unused)) uint32_t gran_period_ms,
+                                        cudu_ue_info_pair_t ue_info,
+                                        __attribute__((unused)) const size_t ue_idx,
+                                        __attribute__((unused)) e2_node_level_stats_t* node_stats)
+{
+  meas_record_lst_t meas_record = {0};
+
+  meas_record.value = REAL_MEAS_VALUE;
+
+  meas_record.real_val = ue_info.ue->UE_sched_ctrl.pucch_pc.avg_snr; // [dB]
+
+  return meas_record;
+}
+
+// Added metric for research purposes only
+static meas_record_lst_t fill_MCS_UL(__attribute__((unused)) const label_info_lst_t label,
+                                     __attribute__((unused)) uint32_t gran_period_ms,
+                                     cudu_ue_info_pair_t ue_info,
+                                     __attribute__((unused)) const size_t ue_idx,
+                                     __attribute__((unused)) e2_node_level_stats_t* node_stats)
+{
+  meas_record_lst_t meas_record = {0};
+
+  meas_record.value = INTEGER_MEAS_VALUE;
+
+  // Fetch the MCS value
+  meas_record.int_val = ue_info.ue->UE_sched_ctrl.ul_bler_stats.mcs;
+
+  return meas_record;
+}
+
+// Added metric for research purposes only
+static meas_record_lst_t fill_MCS_DL(__attribute__((unused)) const label_info_lst_t label,
+                                     __attribute__((unused)) uint32_t gran_period_ms,
+                                     cudu_ue_info_pair_t ue_info,
+                                     __attribute__((unused)) const size_t ue_idx,
+                                     __attribute__((unused)) e2_node_level_stats_t* node_stats)
+{
+  meas_record_lst_t meas_record = {0};
+
+  meas_record.value = INTEGER_MEAS_VALUE;
+
+  // Fetch the MCS value
+  meas_record.int_val = ue_info.ue->UE_sched_ctrl.dl_bler_stats.mcs;
+  // Fetch the MCS table index
+  return meas_record;
+}
+
+// Added metric for research purposes only
+static meas_record_lst_t fill_BLER_UL(__attribute__((unused)) const label_info_lst_t label,
+                                      __attribute__((unused)) uint32_t gran_period_ms,
+                                      cudu_ue_info_pair_t ue_info,
+                                      __attribute__((unused)) const size_t ue_idx,
+                                      __attribute__((unused)) e2_node_level_stats_t* node_stats)
+{
+  meas_record_lst_t meas_record = {0};
+
+  meas_record.value = REAL_MEAS_VALUE;
+
+  // Calculate the Block Error Rate (BLER) for UL
+  meas_record.real_val = (double)ue_info.ue->UE_sched_ctrl.ul_bler_stats.bler;
+
+  return meas_record;
+}
+
+// Added metric for research purposes only
+static meas_record_lst_t fill_BLER_DL(__attribute__((unused)) const label_info_lst_t label,
+                                      __attribute__((unused)) uint32_t gran_period_ms,
+                                      cudu_ue_info_pair_t ue_info,
+                                      __attribute__((unused)) const size_t ue_idx,
+                                      __attribute__((unused)) e2_node_level_stats_t* node_stats)
+{
+  meas_record_lst_t meas_record = {0};
+
+  meas_record.value = REAL_MEAS_VALUE;
+
+  // Calculate the Block Error Rate (BLER) for DL
+  meas_record.real_val = (double)ue_info.ue->UE_sched_ctrl.dl_bler_stats.bler;
+
+  return meas_record;
+}
+
+// Added metric for research purposes only
+static meas_record_lst_t fill_DRB_MacSduRetransmissionRateDl(__attribute__((unused)) const label_info_lst_t label,
+                                                             __attribute__((unused)) uint32_t gran_period_ms,
+                                                             cudu_ue_info_pair_t ue_info,
+                                                             __attribute__((unused)) const size_t ue_idx,
+                                                             __attribute__((unused)) e2_node_level_stats_t* node_stats)
+{
+  meas_record_lst_t meas_record = {0};
+
+  meas_record.value = REAL_MEAS_VALUE;
+
+  // Calculate the RB retransmission rate (RBs retransmitted / total RBs allocated for initial transmissions)
+  meas_record.real_val = (double)ue_info.ue->mac_stats.dl.total_rbs_retx / (double)ue_info.ue->mac_stats.dl.total_rbs;
+
+  return meas_record;
+}
+
+// Added metric for research purposes only
+static meas_record_lst_t fill_DRB_MacSduErrorRateDl(__attribute__((unused)) const label_info_lst_t label,
+                                                    __attribute__((unused)) uint32_t gran_period_ms,
+                                                    cudu_ue_info_pair_t ue_info,
+                                                    __attribute__((unused)) const size_t ue_idx,
+                                                    __attribute__((unused)) e2_node_level_stats_t* node_stats)
+{
+  meas_record_lst_t meas_record = {0};
+
+  meas_record.value = REAL_MEAS_VALUE;
+
+  // Calculate the SDU-level packet drop rate (SDUs failed due to HARQ failures / total SDUs transmitted)
+  meas_record.real_val = (double)ue_info.ue->mac_stats.dl.sdu_errors / (double)ue_info.ue->mac_stats.dl.num_mac_sdu;
+  return meas_record;
+}
+
+// Added metric for research purposes only
+static meas_record_lst_t fill_DRB_MacSduRetransmissionRateUl(__attribute__((unused)) const label_info_lst_t label,
+                                                             __attribute__((unused)) uint32_t gran_period_ms,
+                                                             cudu_ue_info_pair_t ue_info,
+                                                             __attribute__((unused)) const size_t ue_idx,
+                                                             __attribute__((unused)) e2_node_level_stats_t* node_stats)
+{
+  meas_record_lst_t meas_record = {0};
+
+  meas_record.value = REAL_MEAS_VALUE;
+
+  // Calculate the RB retransmission rate (RBs retransmitted / total RBs allocated for initial transmissions)
+  meas_record.real_val = (double)ue_info.ue->mac_stats.ul.total_rbs_retx / (double)ue_info.ue->mac_stats.ul.total_rbs;
+
+  return meas_record;
+}
+
+// Added metric for research purposes only
+static meas_record_lst_t fill_DRB_MacSduErrorRateUl(__attribute__((unused)) const label_info_lst_t label,
+                                                    __attribute__((unused)) uint32_t gran_period_ms,
+                                                    cudu_ue_info_pair_t ue_info,
+                                                    __attribute__((unused)) const size_t ue_idx,
+                                                    __attribute__((unused)) e2_node_level_stats_t* node_stats)
+{
+  meas_record_lst_t meas_record = {0};
+
+  meas_record.value = REAL_MEAS_VALUE;
+
+  // Calculate the SDU-level packet drop rate (SDUs failed due to HARQ failures / total SDUs transmitted)
+  meas_record.real_val = (double)ue_info.ue->mac_stats.ul.sdu_errors / (double)ue_info.ue->mac_stats.ul.num_mac_sdu;
+  return meas_record;
+}
+
+// Added metric for research purposes only
+static meas_record_lst_t fill_CQI(__attribute__((unused)) const label_info_lst_t label,
+                                  __attribute__((unused)) uint32_t gran_period_ms,
+                                  cudu_ue_info_pair_t ue_info,
+                                  __attribute__((unused)) const size_t ue_idx,
+                                  __attribute__((unused)) e2_node_level_stats_t* node_stats)
+{
+  meas_record_lst_t meas_record = {0};
+
+  meas_record.value = INTEGER_MEAS_VALUE;
+
+  uint8_t mcs = ue_info.ue->UE_sched_ctrl.dl_bler_stats.mcs;
+
+  /*
+  # Small Python script to generate the mapping from MCS to CQI:
+  # 3GPP 38.214 § 5.2.2.1: "The UE shall derive for each CQI value reported in uplink slot n the highest CQI index which satisfies
+  which satisfies the following condition: A single PDSCH transport block with a combination of modulation scheme, target code rate
+  and transport block size corresponding to the CQI index, and occupying a group of downlink physical resource blocks termed the CSI
+  reference resource"
+
+  # Table 5.1.3.1-1 column 4:
+  mcs_eff = [0.2344, 0.3066, 0.3770, 0.4902, 0.6016, 0.7402,
+  0.8770, 1.0273, 1.1758, 1.3262, 1.3281, 1.4766, 1.6953, 1.9141, 2.1602, 2.4063, 2.5703, 2.5664, 2.7305, 3.0293, 3.3223, 3.6094, 3.9023,
+  4.2129, 4.5234, 4.8164, 5.1152, 5.3320, 5.5547]
+
+  # Table 5.2.2.1-2 column 4:
+  cqi_eff = [0.0, 0.1523, 0.2344, 0.3770, 0.6016,
+  0.8770, 1.1758, 1.4766, 1.9141, 2.4063, 2.7305, 3.3223, 3.9023, 4.5234, 5.1152, 5.5547]
+
+  # Find the first CQI index whose spectral-efficiency is greater than the MCS spectral-efficiency at the same index.
+  mcs_to_cqi_spec = [next((cq_idx for cq_idx, cq_se in enumerate(cqi_eff) if cq_se >= se), 15) for se in mcs_eff]
+  print("mcs_to_cqi_spec =  ", mcs_to_cqi_spec)
+  # Result:       [2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 7, 8, 8, 9, 9, 10, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15]
+
+  mcs_to_cqi_vendor = [i if i < 4 else 3 + (i - 3)//2 for i in range(len(mcs_eff))]
+  print("mcs_to_cqi_vendor =", mcs_to_cqi_vendor)
+  # Result:       [0, 1, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15]
+  */
+
+  // static const uint8_t mcs_to_cqi_spec[] = {2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 7, 8, 8, 9, 9, 10, 10, 10, 11, 11, 12, 12, 13, 13,
+  // 14, 14, 15, 15};
+  static const uint8_t mcs_to_cqi_vendor[] = {0, 1, 2,  3,  3,  4,  4,  5,  5,  6,  6,  7,  7,  8, 8,
+                                              9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15};
+
+  uint8_t cqi_index = 0;
+  if (mcs < sizeof(mcs_to_cqi_vendor) / sizeof(mcs_to_cqi_vendor[0])) {
+    cqi_index = mcs_to_cqi_vendor[mcs];
+  } else {
+    cqi_index = 0;
+  }
+
+  meas_record.int_val = cqi_index;
+
+  return meas_record;
+}
+
+// Added metric for research purposes only
+static meas_record_lst_t fill_CQI_SINGLE_CODEWORD(__attribute__((unused)) const label_info_lst_t label,
+                                                  __attribute__((unused)) uint32_t gran_period_ms,
+                                                  cudu_ue_info_pair_t ue_info,
+                                                  __attribute__((unused)) const size_t ue_idx,
+                                                  __attribute__((unused)) e2_node_level_stats_t* node_stats)
+{
+  meas_record_lst_t meas_record = {0};
+
+  meas_record.value = INTEGER_MEAS_VALUE;
+
+  // Fetch the CQI value
+  meas_record.int_val = ue_info.ue->UE_sched_ctrl.CSI_report.cri_ri_li_pmi_cqi_report.wb_cqi_1tb;
+
+  return meas_record;
+}
+
+// Added metric for research purposes only
+static meas_record_lst_t fill_CQI_DUAL_CODEWORD(__attribute__((unused)) const label_info_lst_t label,
+                                                __attribute__((unused)) uint32_t gran_period_ms,
+                                                cudu_ue_info_pair_t ue_info,
+                                                __attribute__((unused)) const size_t ue_idx,
+                                                __attribute__((unused)) e2_node_level_stats_t* node_stats)
+{
+  meas_record_lst_t meas_record = {0};
+
+  meas_record.value = INTEGER_MEAS_VALUE;
+
+  // Fetch the CQI value
+  meas_record.int_val = ue_info.ue->UE_sched_ctrl.CSI_report.cri_ri_li_pmi_cqi_report.wb_cqi_2tb;
+
+  return meas_record;
+}
+
 static uldlcounter_t last_rlc_pdu_total_bytes[MAX_MOBILES_PER_GNB] = {0};
 static uldlcounter_t last_total_prbs[MAX_MOBILES_PER_GNB] = {0};
 
@@ -321,6 +703,29 @@ static meas_record_lst_t fill_RRU_PrbTotUl(__attribute__((unused)) const label_i
   return meas_record;
 }
 
+/* 3GPP TS 28.552 - section 5.1.1.11.1 */
+static meas_record_lst_t fill_CARR_WBCQIDist(const label_info_lst_t label,
+                                             __attribute__((unused)) uint32_t gran_period_ms,
+                                             __attribute__((unused)) cudu_ue_info_pair_t ue_info,
+                                             __attribute__((unused)) const size_t ue_idx,
+                                             __attribute__((unused))e2_node_level_stats_t* node_stats)
+{
+  meas_record_lst_t meas_record = {.value = INTEGER_MEAS_VALUE};
+
+  uint32_t bin_x = *label.distBinX, bin_y = *label.distBinY, bin_z = *label.distBinZ;
+
+  const NR_du_stats_t* du_stats = &nr_mac_get_cell_by_idx(RC.nrmac[0], 0)->du_stats;
+
+  if (bin_x <= 15 && bin_y >= 1 && bin_y <= 8 && bin_z >= 1 && bin_z <= 3) {
+    meas_record.int_val = du_stats->wb_cqi_dist[bin_x][bin_y - 1][bin_z - 1];
+  } else {
+    printf("[E2 AGENT] Unknown binX %d, binY %d, binZ %d for \"CARR.WBCQIDist\" measurement\n", bin_x, bin_y, bin_z);
+    meas_record.int_val = 0;
+  }
+
+  return meas_record;
+}
+
 /* 3GPP TS 28.552 - section 5.1.1.12.1*/
 static meas_record_lst_t fill_CARR_PDSCHMCSDist(const label_info_lst_t label,
                                                 __attribute__((unused)) uint32_t gran_period_ms,
@@ -395,6 +800,7 @@ static kv_measure_t lst_measure[] = {
   {.key = "RRC.ConnMean",        .value = fill_RRC_ConnMean },
 #if defined(NGRAN_GNB_DU)
   {.key = "L1M.SS-RSRP",         .value = fill_L1M_SS_RSRP },
+  {.key = "CARR.WBCQIDist", .value = fill_CARR_WBCQIDist },
   {.key = "DRB.RlcSduDelayDl", .value =  fill_DRB_RlcSduDelayDl }, 
   {.key = "DRB.UEThpDl", .value =  fill_DRB_UEThpDl }, 
   {.key = "DRB.UEThpUl", .value =  fill_DRB_UEThpUl }, 
@@ -402,6 +808,24 @@ static kv_measure_t lst_measure[] = {
   {.key = "RRU.PrbTotUl", .value =  fill_RRU_PrbTotUl }, 
   {.key = "CARR.PDSCHMCSDist", .value = fill_CARR_PDSCHMCSDist },
   {.key = "CARR.PUSCHMCSDist", .value = fill_CARR_PUSCHMCSDist },
+
+  //Metrics to be merged
+  {.key = "PHY.NPrbDl", .value = fill_N_PRB },
+  {.key = "PHY.DerivedRssiDl", .value = fill_RSSI },
+  {.key = "PHY.DerivedRsrqDl", .value = fill_RSRQ },
+  {.key = "PUSCH.Snr", .value = fill_PUSCH_SNR },
+  {.key = "PUCCH.Snr", .value = fill_PUCCH_SNR },
+  {.key = "DRB.HarqMcsUl", .value = fill_MCS_UL },
+  {.key = "DRB.HarqMcsDl", .value = fill_MCS_DL },
+  {.key = "DRB.HarqBlockErrorRateUl", .value = fill_BLER_UL },
+  {.key = "DRB.HarqBlockErrorRateDl", .value = fill_BLER_DL },
+  {.key = "DRB.MacSduRetransmissionRateUl", .value = fill_DRB_MacSduRetransmissionRateUl },
+  {.key = "DRB.MacSduRetransmissionRateDl", .value = fill_DRB_MacSduRetransmissionRateDl },
+  {.key = "DRB.MacSduErrorRateUl", .value = fill_DRB_MacSduErrorRateUl },
+  {.key = "DRB.MacSduErrorRateDl", .value = fill_DRB_MacSduErrorRateDl },
+  {.key = "DRB.DerivedCQIDl", .value = fill_CQI },
+  {.key = "PHY.CqiWb1TbDl", .value = fill_CQI_SINGLE_CODEWORD },
+  {.key = "PHY.CqiWb2TbDl", .value = fill_CQI_DUAL_CODEWORD },
 #endif
 }; 
 

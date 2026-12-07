@@ -101,6 +101,7 @@ typedef enum {
 #define GNB_CONFIG_STRING_CONFIG_REP                    "CSI_report_type"
 #define GNB_CONFIG_STRING_1ST_ACTIVE_BWP                "first_active_bwp"
 #define GNB_CONFIG_STRING_LIMIT_RSRP_REPORT             "max_num_RSRP_reported"
+#define GNB_CONFIG_STRING_SMTC_DURATION                  "smtc_duration"
 
 #define GNB_CONFIG_HLP_STRING_ENABLE_SDAP               "set sdap-HeaderUL/DL present in RRC SDAP-Config (false = both absent)\n"
 #define GNB_CONFIG_HLP_FORCE256QAMOFF                   "suppress activation of 256 QAM despite UE support"
@@ -163,6 +164,7 @@ typedef enum {
 {GNB_CONFIG_STRING_CONFIG_REP, GNB_CONFIG_HLP_CONFIG_REP, 0,          .strptr=NULL, .defstrval="ssb_rsrp",        TYPE_STRING,    0},  \
 {GNB_CONFIG_STRING_1ST_ACTIVE_BWP,               NULL,   0,            .iptr=NULL,  .defintval=0,                 TYPE_INT,       0},  \
 {GNB_CONFIG_STRING_LIMIT_RSRP_REPORT,            NULL,   0,            .iptr=NULL,  .defintval=0,                 TYPE_INT,       0},  \
+{GNB_CONFIG_STRING_SMTC_DURATION,                 NULL,   0,            .iptr=NULL,  .defintval=1,                 TYPE_INT,       0},  \
 }
 // clang-format on
 
@@ -207,10 +209,12 @@ typedef enum {
 #define GNB_CONFIG_REP_IDX              37
 #define GNB_1ST_ACTIVE_BWP_IDX          38
 #define GNB_LIMIT_RSRP_REPORT_IDX       39
+#define GNB_SMTC_DURATION_IDX           40
 
 #define TRACKING_AREA_CODE_OKRANGE {0x0001,0xFFFD}
 #define NUM_DL_HARQ_OKVALUES {2,4,6,8,10,12,16,32}
 #define NUM_UL_HARQ_OKVALUES {16,32}
+#define SMTC_DURATION_OKVALUES {1,2,3,4,5}
 
 #define GNBPARAMS_CHECK {                                         \
   { .s5 = { NULL } },                                             \
@@ -259,6 +263,7 @@ typedef enum {
              3 } }, \
   { .s5 = { NULL } },                                             \
   { .s5 = { NULL } },                                             \
+  { .s1 = { config_check_intval, SMTC_DURATION_OKVALUES, 5 } },   \
 }
 
 /*-------------------------------------------------------------------------------------------------------------------------------------------------*/
@@ -1053,6 +1058,22 @@ typedef enum {
     { CONFIG_NR_PDCP_MAX_COUNT, "max_count", 0, .uptr=NULL, \
       .defuintval=(uint32_t)3 * (uint32_t)1024 * (uint32_t)1024 * (uint32_t)1024, \
       TYPE_UINT32, 0 } \
+}
+
+/*----------------------------------------------------------------------*/
+/* nr pdcp srb configuration                                            */
+/*----------------------------------------------------------------------*/
+#define CONFIG_STRING_NR_PDCP_SRB "pdcp.srb"
+#define CONFIG_NR_PDCP_SRB_T_REORDERING_IDX 0
+
+#define NR_PDCP_SRB_GLOBALPARAMS_DESC { \
+    { .optname = CONFIG_NR_PDCP_T_REORDERING, \
+      .defstrval = "infinity", \
+      .helpstr = "SRB reordering timer", .paramflags = 0, .strptr = NULL, .type = TYPE_STRING, .numelt = 0, \
+      .chkPptr = &(checkedparam_t){ .s3a = { .f3a = config_checkstr_assign_integer, \
+          .okstrval = { VALUES_NR_PDCP_T_REORDERING_STR }, \
+          .setintval = { VALUES_NR_PDCP_T_REORDERING }, \
+          .num_okstrval = SIZEOF_NR_PDCP_T_REORDERING }}} \
 }
 
 /*----------------------------------------------------------------------*/

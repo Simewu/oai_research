@@ -196,6 +196,7 @@ typedef struct gNB_RRC_UE_s {
   time_t last_seen; // last time this UE has been accessed
 
   NR_SRB_INFO_TABLE_ENTRY Srb[NR_NUM_SRB];
+  int srb_t_reordering;
   NR_MeasConfig_t                   *measConfig;
   nr_handover_context_t *ho_context;
   NR_MeasResults_t                  *measResults;
@@ -509,6 +510,9 @@ typedef struct {
   uint16_t tac;
 } nr_rrc_cell_info_t;
 
+// 38.133, Table 10.1.16.1-1: SS-SINR and CSI-SINR measurement report mapping
+#define NR_KPM_SS_SINR_NB_LEVELS 128
+
 typedef struct nr_rrc_cell_container_t {
   /* Tree-related data */
   RB_ENTRY(nr_rrc_cell_container_t) entries;
@@ -522,6 +526,8 @@ typedef struct nr_rrc_cell_container_t {
   NR_SIB1_t *sib1;
   /* MeasurementTimingConfiguration inter-node (TS 38.331) */
   NR_MeasurementTimingConfiguration_t *mtc;
+  // 28.552, 5.1.1.32: SINR measurement
+  uint32_t ss_sinr_dist[NR_KPM_SS_SINR_NB_LEVELS];
 } nr_rrc_cell_container_t;
 
 typedef struct nr_rrc_du_container_t {
@@ -643,9 +649,6 @@ typedef struct sib2_config_s {
   bool deriveSSB_IndexFromCell;
 } sib2_config_t;
 
-/* MR.NRScSSSINR histogram dimension (3GPP TS 28.552 §5.1.1.32). */
-#define NR_KPM_SS_SINR_NB_LEVELS 128 /* SS-SINR report level: 0..127, TS 38.133 Table 10.1.16.1-1 */
-
 /** Peer gNB with an active Xn interface, used during measurement-report
  *  processing to decide between Xn-HO and N2-HO. */
 typedef struct rrc_xn_candidate_s {
@@ -709,10 +712,6 @@ typedef struct gNB_RRC_INST_s {
   nr_pdcp_configuration_t pdcp_config;
   nr_rlc_configuration_t rlc_config;
   nrdc_configuration_t nrdc_config;
-
-  /// cell-wide NR serving-cell SS-SINR distribution, see 28.552 5.1.1.32
-  /// 0-127 SS-SINR report level (TS 38.133)
-  uint32_t ss_sinr_cell_dist[NR_KPM_SS_SINR_NB_LEVELS];
 
   uint64_t rrc_conn_count_sum;
   uint64_t rrc_conn_count_samples;

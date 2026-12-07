@@ -39,6 +39,7 @@
 #define F1AP_UL_RRC_MESSAGE(mSGpTR)                (mSGpTR)->ittiMsg.f1ap_ul_rrc_message
 #define F1AP_UE_CONTEXT_SETUP_REQ(mSGpTR)          (mSGpTR)->ittiMsg.f1ap_ue_context_setup_req
 #define F1AP_UE_CONTEXT_SETUP_RESP(mSGpTR)         (mSGpTR)->ittiMsg.f1ap_ue_context_setup_resp
+#define F1AP_UE_CONTEXT_SETUP_FAIL(mSGpTR)         (mSGpTR)->ittiMsg.f1ap_ue_context_setup_fail
 #define F1AP_UE_CONTEXT_MODIFICATION_REQ(mSGpTR)   (mSGpTR)->ittiMsg.f1ap_ue_context_mod_req
 #define F1AP_UE_CONTEXT_MODIFICATION_RESP(mSGpTR)  (mSGpTR)->ittiMsg.f1ap_ue_context_modification_resp
 #define F1AP_UE_CONTEXT_MODIFICATION_FAIL(mSGpTR)  (mSGpTR)->ittiMsg.f1ap_ue_context_modification_fail
@@ -577,6 +578,14 @@ typedef struct f1ap_ue_context_mod_resp_s {
   int srbs_len;
   f1ap_srb_setup_t *srbs;
 } f1ap_ue_context_mod_resp_t;
+
+typedef struct f1ap_ue_context_setup_fail_s {
+  uint32_t gNB_CU_ue_id;
+  bool has_gNB_DU_ue_id;
+  uint32_t gNB_DU_ue_id;
+  f1ap_Cause_t cause;
+  long cause_value;
+} f1ap_ue_context_setup_fail_t;
 
 typedef struct f1ap_ue_context_modif_required_s {
   uint32_t gNB_CU_ue_id;

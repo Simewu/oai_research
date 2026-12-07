@@ -23,8 +23,8 @@ class zmq_tx_channel {
   // Signalled whenever a message is pushed onto queue_, so tx_poll_thread can
   // block for the next message instead of re-checking on a 10ms poll timeout.
   std::condition_variable queue_cvar_;
-  std::atomic<uint64_t> sample_count_ = 0;
-  std::atomic<bool> is_tx_enabled_ = false;
+  std::atomic<uint64_t> sample_count_{0};
+  std::atomic<bool> is_tx_enabled_{false};
   std::mutex transmit_alignment_mutex_;
   std::condition_variable transmit_alignment_cvar_;
 

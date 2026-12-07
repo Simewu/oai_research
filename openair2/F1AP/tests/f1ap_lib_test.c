@@ -1115,6 +1115,32 @@ static void test_f1ap_ue_context_setup_response_simple()
   printf("%s() successful\n", __func__);
 }
 
+static void test_f1ap_ue_context_setup_failure()
+{
+  for (int with_du_id = 0; with_du_id < 2; ++with_du_id) {
+    f1ap_ue_context_setup_fail_t orig = {
+        .gNB_CU_ue_id = 12,
+        .has_gNB_DU_ue_id = with_du_id,
+        .gNB_DU_ue_id = 0x1234,
+        .cause = F1AP_CAUSE_RADIO_NETWORK,
+        .cause_value = with_du_id ? 11 : 8, // cell-not-available and no-radio-resources-available
+    };
+    F1AP_F1AP_PDU_t *f1enc = encode_ue_context_setup_fail(&orig);
+    F1AP_F1AP_PDU_t *f1dec = f1ap_encode_decode(f1enc);
+    f1ap_msg_free(f1enc);
+
+    f1ap_ue_context_setup_fail_t decoded = {0};
+    AssertFatal(decode_ue_context_setup_fail(f1dec, &decoded), "Cannot decode UE Context Setup Failure\n");
+    f1ap_msg_free(f1dec);
+    AssertFatal(decoded.gNB_CU_ue_id == orig.gNB_CU_ue_id, "CU UE ID changed\n");
+    AssertFatal(decoded.has_gNB_DU_ue_id == orig.has_gNB_DU_ue_id, "DU UE ID presence changed\n");
+    if (with_du_id)
+      AssertFatal(decoded.gNB_DU_ue_id == orig.gNB_DU_ue_id, "DU UE ID changed\n");
+    AssertFatal(decoded.cause == orig.cause && decoded.cause_value == orig.cause_value, "Cause changed\n");
+  }
+  printf("%s() successful\n", __func__);
+}
+
 static void test_f1ap_ue_context_modification_request()
 {
   f1ap_ue_context_mod_req_t orig = {
@@ -2749,6 +2775,7 @@ int main()
   test_f1ap_ue_context_setup_request_simple();
   test_f1ap_ue_context_setup_response();
   test_f1ap_ue_context_setup_response_simple();
+  test_f1ap_ue_context_setup_failure();
   test_f1ap_ue_context_modification_request();
   test_f1ap_ue_context_modification_request_simple();
   test_f1ap_ue_context_modification_response();

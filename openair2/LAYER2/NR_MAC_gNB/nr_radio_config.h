@@ -62,7 +62,8 @@ int configure_coreset_for_mux23(const NR_ServingCellConfigCommon_t *scc,
                                 int bwp_size,
                                 bool do_TCI);
 struct NR_MeasurementTimingConfiguration;
-struct NR_MeasurementTimingConfiguration *get_new_MeasurementTimingConfiguration(const NR_ServingCellConfigCommon_t *scc);
+struct NR_MeasurementTimingConfiguration *get_new_MeasurementTimingConfiguration(const NR_ServingCellConfigCommon_t *scc,
+                                                                                  int smtc_duration);
 int encode_MeasurementTimingConfiguration(const struct NR_MeasurementTimingConfiguration *mtc, uint8_t *buf, int buf_len);
 void free_MeasurementTimingConfiguration(struct NR_MeasurementTimingConfiguration *mtc);
 

@@ -8,6 +8,7 @@
 
 
 #include "LAYER2/NR_MAC_gNB/mac_proto.h"
+#include "LAYER2/NR_MAC_gNB/mac_rrc_dl_handler.h"
 #include "executables/softmodem-common.h"
 #include "common/utils/nr/nr_common.h"
 #include "utils.h"
@@ -848,11 +849,11 @@ static void nr_rx_ra_sdu_rx(gNB_MAC_INST *mac,
     // initialize ta_frame in case there is no Msg3 received
     UE->UE_sched_ctrl.ta_frame = (frame + 100) % MAX_FRAME_NUMBER;
     if (!transition_ra_connected_nr_ue(mac, UE)) {
-      LOG_E(NR_MAC, "cannot add UE %04x: list is full\n", UE->rnti);
-      release_nr_ue_inst(&mac->UE_info.uid_allocator, UE);
-      return;
+      LOG_E(NR_MAC, "cannot add UE %04x: connected UE list is full\n", rx->rnti);
+      return; // transition_ra_connected_nr_ue() already freed UE
     } else {
       LOG_A(NR_MAC, "(rnti 0x%04x) CFRA procedure succeeded!\n", UE->rnti);
+      send_pending_nru_status(UE);
     }
   }
 
@@ -927,10 +928,27 @@ static void nr_rx_ra_sdu_rx(gNB_MAC_INST *mac,
     // Replace the current UE by the UE identified by C-RNTI
     NR_UE_info_t *old_UE = find_connected_nr_ue(&mac->UE_info, crnti);
     if (!old_UE) {
+      old_UE = find_ra_ue(&mac->UE_info, crnti);
+      if (old_UE == UE) {
+        old_UE = NULL;
+      } else if (old_UE) {
+        // Complete the pending RA before processing Msg3 for the assigned C-RNTI.
+        NR_ServingCellConfigCommon_t *scc = cell->common_channels.ServingCellConfigCommon;
+        configure_UE_BWP(cell, scc, old_UE, false, NR_SearchSpace__searchSpaceType_PR_common, -1, -1);
+        if (!transition_ra_connected_nr_ue(mac, old_UE)) {
+          NR_UE_info_t *ra_ue = remove_ra_ue(&mac->UE_info, rx->rnti);
+          if (ra_ue)
+            release_nr_ue_inst(&mac->UE_info.uid_allocator, ra_ue);
+          return;
+        }
+        LOG_I(NR_MAC, "Completed pending RA for C-RNTI %04x from follow-up Msg3\n", crnti);
+      }
+    }
+    if (!old_UE) {
       // The UE identified by C-RNTI no longer exists at the gNB
       // Let's abort the current RA, so the UE will trigger a new RA later but using RRCSetupRequest instead. A better
       // solution may be implemented
-      LOG_W(NR_MAC, "No UE found with C-RNTI %04x, ignoring Msg3 to have UE come back with new RA attempt\n", UE->rnti);
+      LOG_W(NR_MAC, "No UE found with C-RNTI %04x, ignoring Msg3 to have UE come back with new RA attempt\n", crnti);
       NR_UE_info_t *raUE = remove_ra_ue(&mac->UE_info, UE->rnti);
       if (raUE)
         release_nr_ue_inst(&mac->UE_info.uid_allocator, raUE);

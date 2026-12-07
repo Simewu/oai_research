@@ -457,7 +457,11 @@ rb_found:
    * ID if in gNB, else use RNTI normally */
   ctx.rntiMaybeUEid = ue->ue_id;
   if (is_gnb) {
-    f1_ue_data_t ue_data = du_get_f1_ue_data(ue->ue_id);
+    f1_ue_data_t ue_data;
+    if (!du_try_get_f1_ue_data(ue->ue_id, &ue_data)) {
+      LOG_W(RLC, "Dropping late SDU for DU UE %d without an F1 mapping\n", ue->ue_id);
+      return;
+    }
     ctx.rntiMaybeUEid = ue_data.secondary_ue;
   }
 

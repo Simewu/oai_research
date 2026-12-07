@@ -133,12 +133,25 @@ bool du_exists_f1_ue_data(uint32_t ue_id)
   return ret == HASH_TABLE_OK;
 }
 
-f1_ue_data_t du_get_f1_ue_data(uint32_t ue_id)
+bool du_try_get_f1_ue_data(uint32_t ue_id, f1_ue_data_t *out)
 {
+  DevAssert(out != NULL);
   pthread_mutex_lock(&du2cu_mutex);
   DevAssert(du2cu_ue_mapping.nodes != NULL);
-  f1_ue_data_t ued = *get_hashtable_data(&du2cu_ue_mapping, ue_id);
+  void *data = NULL;
+  hashtable_rc_t ret = hashtable_get(&du2cu_ue_mapping, ue_id, &data);
+  bool found = ret == HASH_TABLE_OK && data != NULL;
+  if (found)
+    *out = *(f1_ue_data_t *)data;
   pthread_mutex_unlock(&du2cu_mutex);
+  return found;
+}
+
+f1_ue_data_t du_get_f1_ue_data(uint32_t ue_id)
+{
+  f1_ue_data_t ued;
+  bool found = du_try_get_f1_ue_data(ue_id, &ued);
+  AssertFatal(found, "element for ue_id %u not found\n", ue_id);
   return ued;
 }
 

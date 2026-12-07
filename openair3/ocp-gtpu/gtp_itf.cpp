@@ -494,6 +494,31 @@ static int gtpv1u_header_len(const Gtpv1uMsgHeaderT *msg_hdr, uint32_t msg_buf_l
   return offset;
 }
 
+void gtpv1uSendInitialNRUStatus(instance_t instance, ue_id_t ue_id, int bearer_id, uint32_t desired_buffer_size)
+{
+  pthread_mutex_lock(&globGtp.gtp_lock);
+  getInstRetVoid(compatInst(instance));
+  getUeRetVoid(inst, ue_id);
+  auto bearer_it = ptrUe->second.bearers.find(bearer_id);
+
+  if (bearer_it == ptrUe->second.bearers.end()) {
+    LOG_E(GTPU, "[%ld] GTP-U instance: sending a packet to a non existant UE:RAB: %lx/%x\n", instance, ue_id, bearer_id);
+    pthread_mutex_unlock(&globGtp.gtp_lock);
+    return;
+  }
+
+  gtpv1u_bearer_t bearer = bearer_it->second;
+  pthread_mutex_unlock(&globGtp.gtp_lock);
+
+  gtpu_extension_header_t ext = {
+    .type = GTPU_EXT_DL_DATA_DELIVERY_STATUS,
+    .dl_data_delivery_status = {
+      .desired_buffer_size = desired_buffer_size,
+    }
+  };
+  gtpv1uCreateAndSendMsg(&bearer, GTP_GPDU, NULL, 0, false, false, &ext, 1);
+}
+
 static void gtpv1uEndTunnel(instance_t instance, gtpv1u_enb_end_marker_req_t *req)
 {
   ue_id_t ue_id = req->rnti;

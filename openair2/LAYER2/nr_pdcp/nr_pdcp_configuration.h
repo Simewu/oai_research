@@ -53,6 +53,9 @@
 typedef struct {
   uint32_t max_count;       /* value after which PDCP signals RRC (or E1AP) about COUNT being close to exhaustion */
   struct {
+    int t_reordering;
+  } srb;
+  struct {
     int sn_size;
     int t_reordering;
     int discard_timer;

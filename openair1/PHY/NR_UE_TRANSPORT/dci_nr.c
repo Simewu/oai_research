@@ -507,7 +507,7 @@ static void nr_dci_decoding_procedure(const UE_nr_rxtx_proc_t *proc,
       int dci_length = rel15->dci_length_options[k];
       int ind;
       for (ind = 0; ind < dci_ind->number_of_dcis; ind++) {
-        if (!is_SI && rel15->rnti == dci_ind->dci_list[ind].rnti && dci_length == dci_ind->dci_list[ind].payloadSize) {
+        if (!is_SI && rel15->rnti == dci_ind->dci_list[ind].rnti && dci_length == dci_ind->dci_list[ind].payloadSize && CCEind == dci_ind->dci_list[ind].n_CCE) {
           break;
         }
       }

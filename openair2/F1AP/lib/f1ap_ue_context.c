@@ -1442,6 +1442,104 @@ void free_ue_context_setup_req(f1ap_ue_context_setup_req_t *req)
 /**
  * @brief Encode F1 UE context setup response to ASN.1
  */
+F1AP_F1AP_PDU_t *encode_ue_context_setup_fail(const f1ap_ue_context_setup_fail_t *msg)
+{
+  F1AP_F1AP_PDU_t *pdu = calloc_or_fail(1, sizeof(*pdu));
+  pdu->present = F1AP_F1AP_PDU_PR_unsuccessfulOutcome;
+  asn1cCalloc(pdu->choice.unsuccessfulOutcome, outcome);
+  outcome->procedureCode = F1AP_ProcedureCode_id_UEContextSetup;
+  outcome->criticality = F1AP_Criticality_reject;
+  outcome->value.present = F1AP_UnsuccessfulOutcome__value_PR_UEContextSetupFailure;
+  F1AP_UEContextSetupFailure_t *fail = &outcome->value.choice.UEContextSetupFailure;
+
+  asn1cSequenceAdd(fail->protocolIEs.list, F1AP_UEContextSetupFailureIEs_t, cu_id);
+  cu_id->id = F1AP_ProtocolIE_ID_id_gNB_CU_UE_F1AP_ID;
+  cu_id->criticality = F1AP_Criticality_reject;
+  cu_id->value.present = F1AP_UEContextSetupFailureIEs__value_PR_GNB_CU_UE_F1AP_ID;
+  cu_id->value.choice.GNB_CU_UE_F1AP_ID = msg->gNB_CU_ue_id;
+
+  if (msg->has_gNB_DU_ue_id) {
+    asn1cSequenceAdd(fail->protocolIEs.list, F1AP_UEContextSetupFailureIEs_t, du_id);
+    du_id->id = F1AP_ProtocolIE_ID_id_gNB_DU_UE_F1AP_ID;
+    du_id->criticality = F1AP_Criticality_ignore;
+    du_id->value.present = F1AP_UEContextSetupFailureIEs__value_PR_GNB_DU_UE_F1AP_ID;
+    du_id->value.choice.GNB_DU_UE_F1AP_ID = msg->gNB_DU_ue_id;
+  }
+
+  asn1cSequenceAdd(fail->protocolIEs.list, F1AP_UEContextSetupFailureIEs_t, cause_ie);
+  cause_ie->id = F1AP_ProtocolIE_ID_id_Cause;
+  cause_ie->criticality = F1AP_Criticality_ignore;
+  cause_ie->value.present = F1AP_UEContextSetupFailureIEs__value_PR_Cause;
+  F1AP_Cause_t *cause = &cause_ie->value.choice.Cause;
+  switch (msg->cause) {
+    case F1AP_CAUSE_RADIO_NETWORK:
+      cause->present = F1AP_Cause_PR_radioNetwork;
+      cause->choice.radioNetwork = msg->cause_value;
+      break;
+    case F1AP_CAUSE_TRANSPORT:
+      cause->present = F1AP_Cause_PR_transport;
+      cause->choice.transport = msg->cause_value;
+      break;
+    case F1AP_CAUSE_PROTOCOL:
+      cause->present = F1AP_Cause_PR_protocol;
+      cause->choice.protocol = msg->cause_value;
+      break;
+    case F1AP_CAUSE_MISC:
+      cause->present = F1AP_Cause_PR_misc;
+      cause->choice.misc = msg->cause_value;
+      break;
+    default:
+      AssertFatal(false, "UE Context Setup Failure needs a valid cause\n");
+  }
+  return pdu;
+}
+
+bool decode_ue_context_setup_fail(const F1AP_F1AP_PDU_t *pdu, f1ap_ue_context_setup_fail_t *out)
+{
+  DevAssert(out != NULL);
+  memset(out, 0, sizeof(*out));
+  F1AP_UEContextSetupFailure_t *fail = &pdu->choice.unsuccessfulOutcome->value.choice.UEContextSetupFailure;
+  F1AP_UEContextSetupFailureIEs_t *ie = NULL;
+  F1AP_LIB_FIND_IE(F1AP_UEContextSetupFailureIEs_t, ie, &fail->protocolIEs.list, F1AP_ProtocolIE_ID_id_gNB_CU_UE_F1AP_ID, true);
+  if (ie->value.present != F1AP_UEContextSetupFailureIEs__value_PR_GNB_CU_UE_F1AP_ID)
+    return false;
+  out->gNB_CU_ue_id = ie->value.choice.GNB_CU_UE_F1AP_ID;
+
+  F1AP_LIB_FIND_IE(F1AP_UEContextSetupFailureIEs_t, ie, &fail->protocolIEs.list, F1AP_ProtocolIE_ID_id_gNB_DU_UE_F1AP_ID, false);
+  if (ie != NULL) {
+    if (ie->value.present != F1AP_UEContextSetupFailureIEs__value_PR_GNB_DU_UE_F1AP_ID)
+      return false;
+    out->has_gNB_DU_ue_id = true;
+    out->gNB_DU_ue_id = ie->value.choice.GNB_DU_UE_F1AP_ID;
+  }
+
+  F1AP_LIB_FIND_IE(F1AP_UEContextSetupFailureIEs_t, ie, &fail->protocolIEs.list, F1AP_ProtocolIE_ID_id_Cause, true);
+  if (ie->value.present != F1AP_UEContextSetupFailureIEs__value_PR_Cause)
+    return false;
+  const F1AP_Cause_t *cause = &ie->value.choice.Cause;
+  switch (cause->present) {
+    case F1AP_Cause_PR_radioNetwork:
+      out->cause = F1AP_CAUSE_RADIO_NETWORK;
+      out->cause_value = cause->choice.radioNetwork;
+      break;
+    case F1AP_Cause_PR_transport:
+      out->cause = F1AP_CAUSE_TRANSPORT;
+      out->cause_value = cause->choice.transport;
+      break;
+    case F1AP_Cause_PR_protocol:
+      out->cause = F1AP_CAUSE_PROTOCOL;
+      out->cause_value = cause->choice.protocol;
+      break;
+    case F1AP_Cause_PR_misc:
+      out->cause = F1AP_CAUSE_MISC;
+      out->cause_value = cause->choice.misc;
+      break;
+    default:
+      return false;
+  }
+  return true;
+}
+
 F1AP_F1AP_PDU_t *encode_ue_context_setup_resp(const f1ap_ue_context_setup_resp_t *msg)
 {
   F1AP_F1AP_PDU_t *pdu = calloc_or_fail(1, sizeof(*pdu));

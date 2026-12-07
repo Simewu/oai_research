@@ -1098,7 +1098,7 @@ static f1ap_served_cell_info_t read_du_cell_info(int idx, const paramdef_t *gnb_
     info.fdd = read_fdd_config(scc);
   }
 
-  NR_MeasurementTimingConfiguration_t *mtc = get_new_MeasurementTimingConfiguration(scc);
+  NR_MeasurementTimingConfiguration_t *mtc = get_new_MeasurementTimingConfiguration(scc, *gnb_p[GNB_SMTC_DURATION_IDX].iptr);
   uint8_t buf[1024];
   int len = encode_MeasurementTimingConfiguration(mtc, buf, sizeof(buf));
   DevAssert(len <= sizeof(buf));
@@ -1299,6 +1299,12 @@ static void config_pdcp(configmodule_interface_t *cfg, nr_pdcp_configuration_t *
   int ret = config_get(cfg, pdcp_global_params, sizeofArray(pdcp_global_params), CONFIG_STRING_NR_PDCP);
   AssertFatal(ret >= 0, "problem reading NR PDCP configuration from configuration file\n");
   pdcp_config->max_count = *gpd(pdcp_global_params, sizeofArray(pdcp_global_params), CONFIG_NR_PDCP_MAX_COUNT)->uptr;
+
+  /* SRB configuration */
+  paramdef_t srb_params[] = NR_PDCP_SRB_GLOBALPARAMS_DESC;
+  ret = config_get(cfg, srb_params, sizeofArray(srb_params), CONFIG_STRING_NR_PDCP_SRB);
+  AssertFatal(ret >= 0, "problem reading NR PDCP SRB configuration from configuration file\n");
+  pdcp_config->srb.t_reordering = config_get_processedint(cfg, &srb_params[CONFIG_NR_PDCP_SRB_T_REORDERING_IDX]);
 
   /* DRB configuration */
   paramdef_t pdcp_params[] = NR_PDCP_DRB_GLOBALPARAMS_DESC;
